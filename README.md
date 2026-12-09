@@ -7,12 +7,17 @@
 </p>
 
 <p>
+  <a href="https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Adrian-Xie/Weixin-4.x.x-Toolkit?style=flat-square&color=07C160" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/releases">
+    <img src="https://img.shields.io/github/downloads/Adrian-Xie/Weixin-4.x.x-Toolkit/total?style=flat-square&color=0078D6" alt="Downloads" />
+  </a>
   <a href="https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/stargazers">
     <img src="https://img.shields.io/github/stars/Adrian-Xie/Weixin-4.x.x-Toolkit?style=flat-square&logo=github&color=07C160" alt="GitHub Stars" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/WeChat-PC%204.x-07C160?style=flat-square&logo=wechat" alt="WeChat PC 4.x" />
-  <img src="https://img.shields.io/badge/Python-3.10%2B%20(零第三方依赖)-3776AB?style=flat-square&logo=python" alt="Python 3.10+" />
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/Adrian-Xie/Weixin-4.x.x-Toolkit?style=flat-square" alt="MIT License" />
   </a>
@@ -86,7 +91,7 @@
   - 使用 **解除微信旧版本登录限制**：需安装 **64 位 Python 3.10+**（安装时勾选 `Add Python to PATH`，**不需要 `pip install` 任何第三方库**）。
 
 ### 三步搞定
-1. 点击仓库右上角绿色按钮 **`Code` → `Download ZIP`**，下载并解压到一个**固定文件夹**（例如 `D:\Tools\Weixin-4.x.x-Toolkit`，以后微信图标会调用里面的脚本，**请勿移动或删除这个文件夹**）。
+1. 前往右侧 **[Releases 页面](https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/releases/latest)**，下载最新发行压缩包（如 `Weixin-4.x.x-Toolkit-v1.0.0.zip`），解压到一个**固定文件夹**（例如 `D:\Tools\Weixin-4.x.x-Toolkit`，以后微信图标会调用里面的脚本，**请勿移动或删除这个文件夹**）。
 2. 双击根目录下的 **`Weixin-4.x.x-Toolkit.bat`**，会弹出中文数字菜单：
    ```text
    [1] 解除微信旧版本登录限制（自动改好桌面/任务栏/开始菜单图标并立即启动）
