@@ -150,17 +150,17 @@ function Do-Status {
 :mainLoop while ($true) {
     Clear-Host
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "          Weixin-4.x.x-Toolkit  PC 微信 4.x 工具箱           " -ForegroundColor Cyan
-    Write-Host "   无常驻低版本兼容启动  |  精准防更新弹窗  |  基线一键还原 " -ForegroundColor DarkCyan
+    Write-Host "          Weixin-4.x.x-Toolkit  电脑版微信 4.x 工具箱     " -ForegroundColor Cyan
+    Write-Host "  解除旧版本登录限制  |  屏蔽自动更新弹窗  |  一键无损还原 " -ForegroundColor DarkCyan
     Write-Host "==========================================================" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "  [1] 一键配置低版本兼容启动（改桌面/任务栏/开始菜单图标 + 立即启动）"
-    Write-Host "  [2] 一键精准屏蔽微信自动更新与弹窗（自动备份基线，不影响正常插件）"
-    Write-Host "  [3] 懒人全套：先屏蔽更新弹窗，再配置快捷方式并兼容启动微信"
-    Write-Host "  [4] 查看当前微信版本、快捷方式与防更新状态（只读，不改动系统）"
+    Write-Host "  [1] 解除微信旧版本登录限制（改好桌面/任务栏/开始菜单图标并立即启动）"
+    Write-Host "  [2] 屏蔽微信自动更新与弹窗（自动备份原始权限与文件，不影响正常功能）"
+    Write-Host "  [3] 懒人全套：先屏蔽更新弹窗，再解除低版本登录限制（推荐）"
+    Write-Host "  [4] 查看当前微信版本、图标指向与屏蔽更新状态（只读，不改动电脑）"
     Write-Host "  --------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host "  [5] 一键恢复微信更新功能（按基线恢复原权限、原文件并删防火墙规则）"
-    Write-Host "  [6] 一键还原桌面 / 任务栏 / 开始菜单回官方原版快捷方式"
+    Write-Host "  [5] 一键恢复微信更新功能（按备份还原原权限、原文件并删除防火墙规则）"
+    Write-Host "  [6] 一键还原桌面 / 任务栏 / 开始菜单回微信官方原版图标"
     Write-Host "  [0] 退出"
     Write-Host ""
     $choice = (Read-Host "请输入数字编号并回车").Trim()
