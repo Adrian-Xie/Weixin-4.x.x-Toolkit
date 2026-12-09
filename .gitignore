@@ -1,0 +1,10 @@
+# Runtime generated files & local backups (never commit!)
+runtime/
+backups/
+*.log
+rva_cache.json
+__pycache__/
+*.py[cod]
+*.bak
+.DS_Store
+Thumbs.db
