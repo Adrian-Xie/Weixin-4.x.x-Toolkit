@@ -92,9 +92,16 @@ function Do-LaunchAndShortcuts {
     $wxDir = Get-WeixinInstallDirFromUser
     $wxExe = if ($wxDir) { Join-Path $wxDir 'Weixin.exe' } else { '' }
 
-    Write-Host "`n步骤 1/2：更新桌面、任务栏与开始菜单微信快捷方式..." -ForegroundColor Cyan
+    Write-Host "`n步骤 1/2：更新任务栏、桌面与开始菜单微信快捷方式（写入合并 AppID）..." -ForegroundColor Cyan
+    try {
+        & $shortcutPs1 -Mode Apply -ScopeFilter TaskBar -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe -PythonwPath $pyInfo.Pythonw
+    } catch {
+        Write-Host "`n更新任务栏快捷方式失败：$($_.Exception.Message)" -ForegroundColor Red
+        return
+    }
     $ok = Invoke-ElevatedPs1 -ScriptPath $shortcutPs1 -NamedArgs @{
         Mode        = 'Apply'
+        ScopeFilter = 'NonTaskBar'
         UserAppData = $userAppData
         UserDesktop = $userDesktop
         WeixinExe   = $wxExe
@@ -190,13 +197,26 @@ function Do-Status {
         '6' {
             $wxDir = Get-WeixinInstallDirFromUser
             $wxExe = if ($wxDir) { Join-Path $wxDir 'Weixin.exe' } else { '' }
-            $ok = Invoke-ElevatedPs1 -ScriptPath $shortcutPs1 -NamedArgs @{
-                Mode        = 'Restore'
-                UserAppData = $userAppData
-                UserDesktop = $userDesktop
-                WeixinExe   = $wxExe
+            $manifestCheck = Join-Path $repoRoot 'backups\shortcuts_backup\manifest.json'
+            if (-not (Test-Path -LiteralPath $manifestCheck)) {
+                Write-Host "`n未找到快捷方式备份清单（$manifestCheck），无需或无法还原。" -ForegroundColor Yellow
+            } else {
+                $tbOk = $true
+                try {
+                    & $shortcutPs1 -Mode Restore -ScopeFilter TaskBar -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe
+                } catch {
+                    Write-Host "`n还原任务栏快捷方式失败：$($_.Exception.Message)" -ForegroundColor Red
+                    $tbOk = $false
+                }
+                $ok = Invoke-ElevatedPs1 -ScriptPath $shortcutPs1 -NamedArgs @{
+                    Mode        = 'Restore'
+                    ScopeFilter = 'NonTaskBar'
+                    UserAppData = $userAppData
+                    UserDesktop = $userDesktop
+                    WeixinExe   = $wxExe
+                }
+                if ($tbOk -and $ok) { Write-Host "`n原版微信快捷方式已全部还原！" -ForegroundColor Green }
             }
-            if ($ok) { Write-Host "`n原版微信快捷方式已全部还原！" -ForegroundColor Green }
         }
         '0' { break mainLoop }
         default { Write-Host "无效选项，请输入 0-6。" -ForegroundColor Yellow }
