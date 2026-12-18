@@ -3,6 +3,7 @@ runtime/
 backups/
 *.log
 rva_cache.json
+rva_cache_native.txt
 __pycache__/
 *.py[cod]
 *.bak

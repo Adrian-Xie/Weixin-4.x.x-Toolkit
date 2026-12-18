@@ -4,16 +4,16 @@
 
 .DESCRIPTION
     自动发现用户桌面、公共桌面、任务栏固定目录（User Pinned\TaskBar）、用户开始菜单、公共开始菜单中
-    所有指向 Weixin.exe、本工具 weixin_launcher.py 或被微信改写参数（--scene=taskbarpins）损坏的快捷方式
-    （同时兼容 微信.lnk 与 Weixin.lnk），跳过卸载快捷方式（Uninstall.exe）。
+    所有指向 Weixin.exe、本工具原生启动器（WeixinLauncher.exe）、旧版 weixin_launcher.py
+    或被微信改写参数（--scene=taskbarpins）损坏的快捷方式（同时兼容 微信.lnk 与 Weixin.lnk），跳过卸载快捷方式（Uninstall.exe）。
     写入与原版 Weixin.exe 一致的 AppUserModelID 以解决合并任务栏另起新图标的问题；
-    对任务栏快捷方式通过 IPinnedList3 刷新固定缓存并加只读保护，防止微信登录后覆写启动参数。
+    为各入口补回原版 --scene= 参数；对任务栏快捷方式通过 IPinnedList3 刷新固定缓存并加只读保护，防止微信登录后覆写启动参数。
     首次修改前将原 .lnk 完整备份至 backups\shortcuts_backup\ 并原子写入 manifest.json，支持一键无损还原。
 #>
 
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Apply', 'Restore', 'Status')]
+    [ValidateSet('Apply', 'Restore', 'Status', 'ResolveAppId')]
     [string]$Mode,
 
     [ValidateSet('All', 'TaskBar', 'NonTaskBar')]
@@ -26,7 +26,8 @@ param(
     [string]$PublicDesktop = '',
     [string]$CommonStartMenu = '',
     [string]$WeixinExe = '',
-    [string]$PythonwPath = '',
+    [string]$LauncherExe = '',
+    [string]$TargetAppIdOverride = '',
     [string]$BackupRoot = ''
 )
 
@@ -34,7 +35,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$launcherPy = Join-Path $PSScriptRoot 'weixin_launcher.py'
+$defaultLauncherExe = Join-Path $repoRoot 'runtime\WeixinLauncher.exe'
 $ws = New-Object -ComObject WScript.Shell
 
 if ([string]::IsNullOrWhiteSpace($UserAppData)) {
@@ -357,22 +358,31 @@ function Test-CanRefreshTaskbarPin {
     return $normTargetDir.Equals($normCurrentDir, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
-function Resolve-Pythonw64 {
-    if (-not [string]::IsNullOrWhiteSpace($PythonwPath) -and (Test-Path -LiteralPath $PythonwPath -PathType Leaf)) {
-        return $PythonwPath
+function Resolve-NativeLauncherExe {
+    $cand = if (-not [string]::IsNullOrWhiteSpace($LauncherExe)) { $LauncherExe } else { $defaultLauncherExe }
+    if (-not (Test-Path -LiteralPath $cand -PathType Leaf)) {
+        throw "未找到原生启动器程序：$cand（请先通过主菜单或 scripts\build_launcher.ps1 完成本机编译）。"
     }
-    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $pyCmd) {
-        throw "未检测到 Python，请先安装 64 位 Python 3.10+ 并勾选 Add Python to PATH。"
+    return [System.IO.Path]::GetFullPath($cand)
+}
+
+function Get-SceneForScope {
+    param([string]$Scope)
+    switch ($Scope) {
+        'TaskBar'         { return 'taskbarpins' }
+        'UserDesktop'     { return 'desktop' }
+        'PublicDesktop'   { return 'desktop' }
+        'UserStartMenu'   { return 'startmenu' }
+        'CommonStartMenu' { return 'startmenu' }
+        default           { return 'desktop' }
     }
-    $resolved = & $pyCmd.Source -c "import sys, pathlib; assert sys.maxsize > 2**32, 'NOT_64BIT'; p = pathlib.Path(sys.executable).with_name('pythonw.exe'); print(p if p.is_file() else sys.executable)" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw "检测到当前 Python 不是 64 位版本，请改用 64 位 Python。详情：$($resolved -join ' ')"
-    }
-    return ($resolved | Select-Object -Last 1).Trim()
 }
 
 function Find-WeixinShortcuts {
+    param(
+        [string]$OverrideScopeFilter = ''
+    )
+    $activeFilter = if ([string]::IsNullOrWhiteSpace($OverrideScopeFilter)) { $ScopeFilter } else { $OverrideScopeFilter }
     $scopes = @(
         @{ Scope = 'UserDesktop';     Dir = $UserDesktop;     Recurse = $false },
         @{ Scope = 'PublicDesktop';   Dir = $PublicDesktop;   Recurse = $false },
@@ -385,7 +395,13 @@ function Find-WeixinShortcuts {
     $found = New-Object System.Collections.ArrayList
 
     foreach ($s in $scopes) {
-        if (-not (Test-ScopeMatch -Scope $s.Scope)) { continue }
+        $match = switch ($activeFilter) {
+            'All'        { $true }
+            'TaskBar'    { ($s.Scope -eq 'TaskBar') }
+            'NonTaskBar' { ($s.Scope -ne 'TaskBar') }
+            default      { $false }
+        }
+        if (-not $match) { continue }
         if ([string]::IsNullOrWhiteSpace($s.Dir) -or -not (Test-Path -LiteralPath $s.Dir)) { continue }
         $gciParams = @{ LiteralPath = $s.Dir; Filter = '*.lnk'; ErrorAction = 'SilentlyContinue' }
         if ($s.Recurse) { $gciParams['Recurse'] = $true }
@@ -400,12 +416,18 @@ function Find-WeixinShortcuts {
                 $ic = [string]$sc.IconLocation
                 if ($tp -match 'Uninstall\.exe$' -or $lnk.Name -match '卸载') { continue }
 
-                $isWeixinTarget = ($tp -match '(?i)\\Weixin\.exe$')
-                $isLauncherTarget = ($ar -match '(?i)weixin_launcher\.py')
-                # 兜底识别：仅限任务栏目录，微信登录后可能将 TaskBar\微信.lnk 的 Arguments 覆写为 --scene=taskbarpins
-                $isBrokenLauncher = ($s.Scope -eq 'TaskBar' -and $tp -match '(?i)\\pythonw?\.exe$' -and $ar -match '(?i)--scene=taskbarpins' -and $ic -match '(?i)\\Weixin\.exe')
+                $isWeixinTarget   = ($tp -match '(?i)\\Weixin\.exe$')
+                $isLegacyPyTarget = ($ar -match '(?i)weixin_launcher\.py')
+                $isNativeTarget   = ($tp -match '(?i)\\WeixinLauncher\.exe$')
+                # 兜底识别：任务栏目录中微信登录后可能将参数覆写为 --scene=taskbarpins，冲掉旧版脚本或 --exe 参数
+                $isBrokenLauncher = (
+                    $s.Scope -eq 'TaskBar' -and (
+                        ($tp -match '(?i)\\pythonw?\.exe$' -and $ar -match '(?i)--scene=taskbarpins' -and $ic -match '(?i)\\Weixin\.exe') -or
+                        ($isNativeTarget -and $ar -notmatch '(?i)--exe\b')
+                    )
+                )
 
-                if ($isWeixinTarget -or $isLauncherTarget -or $isBrokenLauncher) {
+                if ($isWeixinTarget -or $isLegacyPyTarget -or $isNativeTarget -or $isBrokenLauncher) {
                     $appId = ''
                     try { $appId = [string]([WeixinToolkitShortcutHelper]::GetAppUserModelId($lnk.FullName)) } catch {}
                     $isReadOnly = [bool]($lnk.Attributes -band [System.IO.FileAttributes]::ReadOnly)
@@ -418,7 +440,9 @@ function Find-WeixinShortcuts {
                         Icon       = $ic
                         AppId      = $appId
                         ReadOnly   = $isReadOnly
-                        IsBroken   = ($isBrokenLauncher -and -not $isLauncherTarget)
+                        IsLegacyPy = [bool]$isLegacyPyTarget
+                        IsNative   = [bool]($isNativeTarget -and -not $isBrokenLauncher)
+                        IsBroken   = [bool]($isBrokenLauncher -and -not $isLegacyPyTarget)
                     })
                 }
             } catch {}
@@ -553,7 +577,20 @@ function Ensure-BackupBaseline {
         }
     }
 
+    $polluting = @($Links | Where-Object {
+        (-not $knownPaths.ContainsKey($_.Path.ToLowerInvariant())) -and
+        ($_.IsLegacyPy -or $_.IsNative -or $_.IsBroken)
+    })
+    if ($polluting.Count -gt 0) {
+        $listText = ($polluting | ForEach-Object { "  - [$($_.Scope)] $($_.Path) -> $($_.TargetPath)" }) -join "`n"
+        throw "检测到系统里已有旧版或其他目录的兼容启动器快捷方式，但当前目录缺少对应的原始微信图标备份清单（$manifestFile）：`n$listText`n`n为防止把旧启动器当成原版图标备份（导致以后无法一键还原），已暂停写入：`n1. 推荐直接将新版压缩包解压覆盖到原工具目录（保留原 backups 文件夹），再执行菜单 [1]；`n2. 如确需更换存放目录，请先在旧目录运行菜单 [6] 还原原版微信图标，再在新目录运行菜单 [1]。"
+    }
+
     $changed = $isNewManifest
+    if (-not [string]::IsNullOrWhiteSpace($TargetAppId) -and $TargetAppId -ne $savedAppId) {
+        $savedAppId = $TargetAppId
+        $changed = $true
+    }
     if ($isNewManifest) {
         New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null
     }
@@ -602,7 +639,7 @@ function Ensure-BackupBaseline {
 function New-VerifiedLauncherShortcut {
     param(
         [string]$OutPath,
-        [string]$TargetPythonw,
+        [string]$TargetExe,
         [string]$ArgumentsStr,
         [string]$IconExe,
         [string]$AppUserModelId
@@ -612,11 +649,11 @@ function New-VerifiedLauncherShortcut {
         Remove-Item -LiteralPath $OutPath -Force
     }
     $sc = $ws.CreateShortcut($OutPath)
-    $sc.TargetPath = $TargetPythonw
+    $sc.TargetPath = $TargetExe
     $sc.Arguments = $ArgumentsStr
-    $sc.WorkingDirectory = $repoRoot
+    $sc.WorkingDirectory = (Split-Path -Parent $TargetExe)
     $sc.IconLocation = "$IconExe,0"
-    $sc.Description = '微信 4.x 兼容启动器（无后台常驻）'
+    $sc.Description = '微信 4.x 原生兼容启动器（无后台常驻）'
     $sc.Save()
 
     if (-not [string]::IsNullOrWhiteSpace($AppUserModelId)) {
@@ -625,7 +662,7 @@ function New-VerifiedLauncherShortcut {
 
     $verifySc = $ws.CreateShortcut($OutPath)
     $verifyAppId = [string]([WeixinToolkitShortcutHelper]::GetAppUserModelId($OutPath))
-    if ($verifySc.TargetPath -ne $TargetPythonw -or $verifySc.Arguments -ne $ArgumentsStr -or
+    if ($verifySc.TargetPath -ne $TargetExe -or $verifySc.Arguments -ne $ArgumentsStr -or
         (-not [string]::IsNullOrWhiteSpace($AppUserModelId) -and $verifyAppId -ne $AppUserModelId)) {
         throw "快捷方式回读校验失败: Target=$($verifySc.TargetPath), Args=$($verifySc.Arguments), AppID=$verifyAppId"
     }
@@ -756,11 +793,15 @@ function Invoke-Apply {
         if ([string]::IsNullOrWhiteSpace($WeixinExe) -or -not (Test-Path -LiteralPath $WeixinExe -PathType Leaf)) {
             throw "未找到 Weixin.exe，请确认已安装 PC 微信 4.x。"
         }
-        $pyw = Resolve-Pythonw64
-        $argsStr = "`"$launcherPy`" --exe `"$WeixinExe`""
+        $launcher = Resolve-NativeLauncherExe
 
         $links = @(Find-WeixinShortcuts)
-        $weixinAppId = Resolve-TargetAppUserModelId -Links $links -ExePath $WeixinExe
+        $weixinAppId = if (-not [string]::IsNullOrWhiteSpace($TargetAppIdOverride)) {
+            $TargetAppIdOverride.Trim()
+        } else {
+            $allLinksForAppId = @(Find-WeixinShortcuts -OverrideScopeFilter 'All')
+            Resolve-TargetAppUserModelId -Links $allLinksForAppId -ExePath $WeixinExe
+        }
         $shouldHandleDesktop = (Test-ScopeMatch -Scope 'UserDesktop')
         $hasDesktop = (@($links | Where-Object { $_.Scope -in @('UserDesktop', 'PublicDesktop') })).Count -gt 0
         $needCreateDesktop = ($shouldHandleDesktop -and -not $hasDesktop)
@@ -787,18 +828,20 @@ function Invoke-Apply {
         try {
             foreach ($l in $links) {
                 try {
+                    $scene = Get-SceneForScope -Scope $l.Scope
+                    $argsStr = "--exe `"$WeixinExe`" --scene=$scene"
                     $itemTmpDir = Join-Path $tmpDir ([guid]::NewGuid().ToString('N'))
                     New-Item -ItemType Directory -Path $itemTmpDir -Force | Out-Null
                     $tmpLnk = Join-Path $itemTmpDir $l.Name
 
-                    New-VerifiedLauncherShortcut -OutPath $tmpLnk -TargetPythonw $pyw -ArgumentsStr $argsStr -IconExe $WeixinExe -AppUserModelId $weixinAppId
+                    New-VerifiedLauncherShortcut -OutPath $tmpLnk -TargetExe $launcher -ArgumentsStr $argsStr -IconExe $WeixinExe -AppUserModelId $weixinAppId
 
                     $protectRo = ($l.Scope -eq 'TaskBar')
                     $res = Replace-ShortcutFile -Scope $l.Scope -SourceLnk $tmpLnk -TargetPath $l.Path -ProtectReadOnly:$protectRo -TmpDir $tmpDir -VerifyAction {
                         param($p)
                         $finalSc = $ws.CreateShortcut($p)
                         $finalAppId = [string]([WeixinToolkitShortcutHelper]::GetAppUserModelId($p))
-                        if ($finalSc.TargetPath -ne $pyw -or $finalSc.Arguments -ne $argsStr -or $finalAppId -ne $weixinAppId) {
+                        if ($finalSc.TargetPath -ne $launcher -or $finalSc.Arguments -ne $argsStr -or $finalAppId -ne $weixinAppId) {
                             throw "最终落盘校验失败: Target=$($finalSc.TargetPath), Args=$($finalSc.Arguments), AppID=$finalAppId"
                         }
                     }
@@ -813,11 +856,12 @@ function Invoke-Apply {
             }
 
             if ($needCreateDesktop) {
+                $desktopArgsStr = "--exe `"$WeixinExe`" --scene=desktop"
                 $newDeskLnk = Resolve-NewDesktopShortcutPath -DesktopDir $UserDesktop
                 $itemTmpDir = Join-Path $tmpDir ([guid]::NewGuid().ToString('N'))
                 New-Item -ItemType Directory -Path $itemTmpDir -Force | Out-Null
                 $tmpLnk = Join-Path $itemTmpDir (Split-Path -Leaf $newDeskLnk)
-                New-VerifiedLauncherShortcut -OutPath $tmpLnk -TargetPythonw $pyw -ArgumentsStr $argsStr -IconExe $WeixinExe -AppUserModelId $weixinAppId
+                New-VerifiedLauncherShortcut -OutPath $tmpLnk -TargetExe $launcher -ArgumentsStr $desktopArgsStr -IconExe $WeixinExe -AppUserModelId $weixinAppId
                 # 使用不覆盖复制（overwrite=$false），避免误覆盖用户已有未识别的同名文件；登记清单失败时回滚删掉新建文件
                 [System.IO.File]::Copy($tmpLnk, $newDeskLnk, $false)
                 try {
@@ -875,7 +919,7 @@ function Invoke-Restore {
                         if (Test-Path -LiteralPath $orig) {
                             # 删除前核验归属，避免二次还原时误删用户后来在同路径新建的无关文件
                             $checkSc = $ws.CreateShortcut($orig)
-                            if ([string]$checkSc.Arguments -match '(?i)weixin_launcher\.py') {
+                            if (([string]$checkSc.Arguments -match '(?i)weixin_launcher\.py') -or ([string]$checkSc.TargetPath -match '(?i)\\WeixinLauncher\.exe$')) {
                                 Clear-ReadOnlyAttribute -FilePath $orig
                                 Remove-Item -LiteralPath $orig -Force
                                 Write-Output "[已删除新建快捷方式] $orig"
@@ -940,8 +984,9 @@ function Invoke-Restore {
 
 function Invoke-Status {
     Write-Output "=== 已检测到的微信快捷方式 ==="
-    $expectedAppId = if (-not [string]::IsNullOrWhiteSpace($WeixinExe)) { Get-ImplicitAppUserModelId -ExePath $WeixinExe } else { '' }
     $links = @(Find-WeixinShortcuts)
+    $allLinks = @(Find-WeixinShortcuts -OverrideScopeFilter 'All')
+    $expectedAppId = if (-not [string]::IsNullOrWhiteSpace($WeixinExe)) { Resolve-TargetAppUserModelId -Links $allLinks -ExePath $WeixinExe } else { '' }
     if ($links.Count -eq 0) {
         Write-Output "(未检测到微信快捷方式)"
         return
@@ -949,8 +994,10 @@ function Invoke-Status {
     foreach ($l in $links) {
         $tag = if ($l.IsBroken) {
             '[异常: 参数已被微信覆写，请重新执行菜单 1 修复]'
-        } elseif ($l.Arguments -match '(?i)weixin_launcher\.py') {
-            if ($expectedAppId -and $l.AppId -ne $expectedAppId) { '[兼容启动器 - 未写合并 AppID]' } else { '[兼容启动器]' }
+        } elseif ($l.IsNative) {
+            if ($expectedAppId -and $l.AppId -ne $expectedAppId) { '[原生启动器 v2 - 未写合并 AppID]' } else { '[原生启动器 v2]' }
+        } elseif ($l.IsLegacyPy) {
+            '[旧版 Python 启动器 - 建议执行菜单 1 升级为原生 v2]'
         } else {
             '[原版 Weixin.exe]'
         }
@@ -962,8 +1009,18 @@ function Invoke-Status {
     }
 }
 
+function Invoke-ResolveAppId {
+    if ([string]::IsNullOrWhiteSpace($WeixinExe)) {
+        Write-Output ''
+        return
+    }
+    $allLinks = @(Find-WeixinShortcuts -OverrideScopeFilter 'All')
+    Write-Output (Resolve-TargetAppUserModelId -Links $allLinks -ExePath $WeixinExe)
+}
+
 switch ($Mode) {
-    'Apply'   { Invoke-Apply }
-    'Restore' { Invoke-Restore }
-    'Status'  { Invoke-Status }
+    'Apply'        { Invoke-Apply }
+    'Restore'      { Invoke-Restore }
+    'Status'       { Invoke-Status }
+    'ResolveAppId' { Invoke-ResolveAppId }
 }

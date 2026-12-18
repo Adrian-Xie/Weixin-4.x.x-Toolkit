@@ -1,16 +1,17 @@
 ﻿<#
 .SYNOPSIS
-    Weixin-4.x.x-Toolkit 交互式中文主菜单（由根目录 Weixin-4.x.x-Toolkit.bat 启动）。
+    Weixin-4.x.x-Toolkit v2.0 交互式中文主菜单（由根目录 Weixin-4.x.x-Toolkit.bat 启动）。
 #>
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
 
 $repoRoot    = Split-Path -Parent $PSScriptRoot
-$launcherPy  = Join-Path $PSScriptRoot 'weixin_launcher.py'
+$buildPs1    = Join-Path $PSScriptRoot 'build_launcher.ps1'
 $togglePs1   = Join-Path $PSScriptRoot 'toggle_update.ps1'
 $shortcutPs1 = Join-Path $PSScriptRoot 'manage_shortcuts.ps1'
 $runtimeDir  = Join-Path $repoRoot 'runtime'
+$launcherExe = Join-Path $runtimeDir 'WeixinLauncher.exe'
 
 $ws = New-Object -ComObject WScript.Shell
 $userAppData = $env:APPDATA
@@ -27,12 +28,57 @@ function Get-WeixinInstallDirFromUser {
     return ''
 }
 
-function Get-Python64Info {
-    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $pyCmd) { return $null }
-    $out = & $pyCmd.Source -c "import sys, pathlib; assert sys.maxsize > 2**32; p = pathlib.Path(sys.executable).with_name('pythonw.exe'); print(sys.executable); print(p if p.is_file() else sys.executable)" 2>$null
-    if ($LASTEXITCODE -ne 0 -or @($out).Count -lt 2) { return $null }
-    return @{ Python = $out[0].Trim(); Pythonw = $out[1].Trim() }
+function Invoke-NativeLauncher {
+    param(
+        [string]$Arguments = ''
+    )
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $launcherExe
+    $psi.Arguments = $Arguments
+    $psi.WorkingDirectory = $runtimeDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $utf8
+    $psi.StandardErrorEncoding = $utf8
+    $psi.CreateNoWindow = $true
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        [void]$proc.Start()
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        $proc.WaitForExit()
+        $done = [System.Threading.Tasks.Task]::WaitAll(@([System.Threading.Tasks.Task]$outTask, [System.Threading.Tasks.Task]$errTask), 3000)
+        return [pscustomobject]@{
+            ExitCode = $proc.ExitCode
+            StdOut   = if ($done -and $outTask.IsCompleted) { $outTask.GetAwaiter().GetResult() } else { '' }
+            StdErr   = if ($done -and $errTask.IsCompleted) { $errTask.GetAwaiter().GetResult() } else { '' }
+        }
+    } finally {
+        $proc.Dispose()
+    }
+}
+
+function Ensure-NativeLauncher {
+    Write-Host "`n正在检查并准备原生 64 位启动器（免装 Python，由系统自带组件本机编译）..." -ForegroundColor Cyan
+    try {
+        $out = & $buildPs1 -OutputPath $launcherExe
+        foreach ($line in @($out)) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$line)) {
+                Write-Host $line -ForegroundColor Gray
+            }
+        }
+        if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) {
+            throw "未生成启动器文件：$launcherExe"
+        }
+        return $true
+    } catch {
+        Write-Host "`n[错误] 准备原生启动器失败：$($_.Exception.Message)" -ForegroundColor Red
+        return $false
+    }
 }
 
 function Invoke-ElevatedPs1 {
@@ -84,37 +130,67 @@ function Invoke-ElevatedPs1 {
 }
 
 function Do-LaunchAndShortcuts {
-    $pyInfo = Get-Python64Info
-    if (-not $pyInfo) {
-        Write-Host "`n[错误] 未检测到 64 位 Python 3！请先从 https://www.python.org/downloads/ 安装 64 位 Python 并勾选 Add Python to PATH。" -ForegroundColor Red
+    param(
+        [switch]$SkipBuild,
+        [string]$PrecheckedWxExe = ''
+    )
+    if (-not $SkipBuild) {
+        if (-not (Ensure-NativeLauncher)) { return }
+    }
+
+    $wxExe = $PrecheckedWxExe
+    if ([string]::IsNullOrWhiteSpace($wxExe)) {
+        $wxDir = Get-WeixinInstallDirFromUser
+        $wxExe = if ($wxDir) { Join-Path $wxDir 'Weixin.exe' } else { '' }
+    }
+    if ([string]::IsNullOrWhiteSpace($wxExe) -or -not (Test-Path -LiteralPath $wxExe -PathType Leaf)) {
+        Write-Host "`n[错误] 未检测到 PC 微信 4.x（Weixin.exe），请确认已正确安装微信。" -ForegroundColor Red
         return
     }
-    $wxDir = Get-WeixinInstallDirFromUser
-    $wxExe = if ($wxDir) { Join-Path $wxDir 'Weixin.exe' } else { '' }
 
-    Write-Host "`n步骤 1/2：更新任务栏、桌面与开始菜单微信快捷方式（写入合并 AppID）..." -ForegroundColor Cyan
+    $resolvedAppId = ''
     try {
-        & $shortcutPs1 -Mode Apply -ScopeFilter TaskBar -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe -PythonwPath $pyInfo.Pythonw
+        $resolvedAppId = [string]((& $shortcutPs1 -Mode ResolveAppId -ScopeFilter All -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe) | Select-Object -Last 1)
+        if ($null -eq $resolvedAppId) { $resolvedAppId = '' }
+        $resolvedAppId = $resolvedAppId.Trim()
+    } catch {
+        $resolvedAppId = ''
+    }
+
+    Write-Host "`n步骤 1/2：更新任务栏、桌面与开始菜单微信快捷方式（写入合并 AppID 与原版场景参数）..." -ForegroundColor Cyan
+    try {
+        & $shortcutPs1 -Mode Apply -ScopeFilter TaskBar -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe -LauncherExe $launcherExe -TargetAppIdOverride $resolvedAppId
     } catch {
         Write-Host "`n更新任务栏快捷方式失败：$($_.Exception.Message)" -ForegroundColor Red
         return
     }
-    $ok = Invoke-ElevatedPs1 -ScriptPath $shortcutPs1 -NamedArgs @{
-        Mode        = 'Apply'
-        ScopeFilter = 'NonTaskBar'
-        UserAppData = $userAppData
-        UserDesktop = $userDesktop
-        WeixinExe   = $wxExe
-        PythonwPath = $pyInfo.Pythonw
-    }
-    if (-not $ok) { return }
 
-    Write-Host "`n步骤 2/2：使用兼容启动器拉起微信并自动修补内存版本号..." -ForegroundColor Cyan
-    & $pyInfo.Python $launcherPy
-    if ($LASTEXITCODE -eq 0) {
+    $ok = Invoke-ElevatedPs1 -ScriptPath $shortcutPs1 -NamedArgs @{
+        Mode                = 'Apply'
+        ScopeFilter         = 'NonTaskBar'
+        UserAppData         = $userAppData
+        UserDesktop         = $userDesktop
+        WeixinExe           = $wxExe
+        LauncherExe         = $launcherExe
+        TargetAppIdOverride = $resolvedAppId
+    }
+    if (-not $ok) {
+        Write-Host "`n[提示] 如你取消了管理员授权，任务栏快捷方式可能已先更新；可重新执行菜单 [1] 完成桌面/开始菜单更新，或按 [6] 一键还原。" -ForegroundColor Yellow
+        return
+    }
+
+    Write-Host "`n步骤 2/2：使用原生启动器拉起微信并自动修补内存版本号..." -ForegroundColor Cyan
+    $res = Invoke-NativeLauncher -Arguments "--exe `"$wxExe`" --scene=desktop"
+    if (-not [string]::IsNullOrWhiteSpace($res.StdOut)) {
+        Write-Host $res.StdOut.TrimEnd() -ForegroundColor Gray
+    }
+    if (-not [string]::IsNullOrWhiteSpace($res.StdErr)) {
+        Write-Host $res.StdErr.TrimEnd() -ForegroundColor Red
+    }
+    if ($res.ExitCode -eq 0) {
         Write-Host "`n微信已拉起并修补完成！以后直接双击桌面/任务栏/开始菜单的微信图标即可。" -ForegroundColor Green
     } else {
-        Write-Host "`n拉起微信失败，请查看 runtime\weixin_launcher.log。" -ForegroundColor Red
+        Write-Host "`n拉起微信失败（退出码 $($res.ExitCode)），请查看 runtime\weixin_launcher.log。" -ForegroundColor Red
     }
 }
 
@@ -140,13 +216,26 @@ function Do-BlockUpdate {
 function Do-Status {
     $wxDir = Get-WeixinInstallDirFromUser
     $wxExe = if ($wxDir) { Join-Path $wxDir 'Weixin.exe' } else { '' }
-    $pyInfo = Get-Python64Info
-    Write-Host "`n================ 当前环境与状态 ================" -ForegroundColor Cyan
-    if ($pyInfo) {
-        Write-Host "64 位 Python: $($pyInfo.Python)" -ForegroundColor Green
-        & $pyInfo.Python $launcherPy --scan
+    $csc   = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+
+    Write-Host "`n================ 当前环境与状态（只读） ================" -ForegroundColor Cyan
+    if (Test-Path -LiteralPath $csc -PathType Leaf) {
+        Write-Host "系统 64 位编译器: 就绪 ($csc)" -ForegroundColor Green
     } else {
-        Write-Host "64 位 Python: 未检测到（仅屏蔽更新无需 Python；使用旧版兼容启动需 64 位 Python）" -ForegroundColor Yellow
+        Write-Host "系统 64 位编译器: 未找到 ($csc)" -ForegroundColor Red
+    }
+
+    if (Test-Path -LiteralPath $launcherExe -PathType Leaf) {
+        Write-Host "原生启动器产物  : 已编译 ($launcherExe)" -ForegroundColor Green
+        $scanRes = Invoke-NativeLauncher -Arguments '--scan'
+        if (-not [string]::IsNullOrWhiteSpace($scanRes.StdOut)) {
+            Write-Host $scanRes.StdOut.TrimEnd()
+        }
+        if (-not [string]::IsNullOrWhiteSpace($scanRes.StdErr)) {
+            Write-Host $scanRes.StdErr.TrimEnd() -ForegroundColor Red
+        }
+    } else {
+        Write-Host "原生启动器产物  : 尚未本机编译（执行菜单 [1] 或 [3] 时将自动编译；当前只读模式不写入文件）" -ForegroundColor Yellow
     }
     Write-Host ""
     & $shortcutPs1 -Mode Status -UserAppData $userAppData -UserDesktop $userDesktop -WeixinExe $wxExe
@@ -157,14 +246,14 @@ function Do-Status {
 :mainLoop while ($true) {
     Clear-Host
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "          Weixin-4.x.x-Toolkit  电脑版微信 4.x 工具箱     " -ForegroundColor Cyan
-    Write-Host "  解除旧版本登录限制  |  屏蔽自动更新弹窗  |  一键无损还原 " -ForegroundColor DarkCyan
+    Write-Host "       Weixin-4.x.x-Toolkit v2.0  电脑版微信 4.x 工具箱   " -ForegroundColor Cyan
+    Write-Host "  免装 Python 原生启动  |  屏蔽更新弹窗  |  一键无损还原  " -ForegroundColor DarkCyan
     Write-Host "==========================================================" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "  [1] 解除微信旧版本登录限制（改好桌面/任务栏/开始菜单图标并立即启动）"
+    Write-Host "  [1] 解除微信旧版本登录限制（免装 Python，改好图标并立即启动）"
     Write-Host "  [2] 屏蔽微信自动更新与弹窗（自动备份原始权限与文件，不影响正常功能）"
     Write-Host "  [3] 懒人全套：先屏蔽更新弹窗，再解除低版本登录限制（推荐）"
-    Write-Host "  [4] 查看当前微信版本、图标指向与屏蔽更新状态（只读，不改动电脑）"
+    Write-Host "  [4] 查看当前微信版本、图标指向与屏蔽更新状态（严格只读，不改动电脑）"
     Write-Host "  --------------------------------------------------------" -ForegroundColor DarkGray
     Write-Host "  [5] 一键恢复微信更新功能（按备份还原原权限、原文件并删除防火墙规则）"
     Write-Host "  [6] 一键还原桌面 / 任务栏 / 开始菜单回微信官方原版图标"
@@ -176,12 +265,21 @@ function Do-Status {
         '1' { Do-LaunchAndShortcuts }
         '2' { [void](Do-BlockUpdate) }
         '3' {
-            $step1Ok = Do-BlockUpdate
-            if ($step1Ok) {
-                Write-Host "`n继续配置兼容启动器..." -ForegroundColor Cyan
-                Do-LaunchAndShortcuts
+            # 先完成微信安装检测与原生启动器本机编译预检，避免任一项失败时已改动微信更新权限
+            $preWxDir = Get-WeixinInstallDirFromUser
+            $preWxExe = if ($preWxDir) { Join-Path $preWxDir 'Weixin.exe' } else { '' }
+            if ([string]::IsNullOrWhiteSpace($preWxExe) -or -not (Test-Path -LiteralPath $preWxExe -PathType Leaf)) {
+                Write-Host "`n[错误] 未检测到 PC 微信 4.x（Weixin.exe），已中止全套操作（未改动微信更新权限）。" -ForegroundColor Red
+            } elseif (-not (Ensure-NativeLauncher)) {
+                Write-Host "`n原生启动器准备未通过，已中止后续操作（未改动微信更新权限）。" -ForegroundColor Yellow
             } else {
-                Write-Host "`n第 1 步屏蔽更新未完成，已中止后续步骤。" -ForegroundColor Yellow
+                $step1Ok = Do-BlockUpdate
+                if ($step1Ok) {
+                    Write-Host "`n继续配置原生兼容启动器..." -ForegroundColor Cyan
+                    Do-LaunchAndShortcuts -SkipBuild -PrecheckedWxExe $preWxExe
+                } else {
+                    Write-Host "`n第 1 步屏蔽更新未完成，已中止后续步骤。" -ForegroundColor Yellow
+                }
             }
         }
         '4' { Do-Status }

@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/WeChat-PC%204.x-07C160?style=flat-square&logo=wechat" alt="WeChat PC 4.x" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/Adrian-Xie/Weixin-4.x.x-Toolkit?style=flat-square" alt="MIT License" />
+    <img src="https://img.shields.io/github/license/Adrian-Xie/Weixin-4.x.x-Toolkit?style=flat-square&color=0078D6" alt="MIT License" />
   </a>
 </p>
 
@@ -41,11 +41,11 @@
 
 如果你把 Windows 电脑版微信降级到了旧版 4.x（例如 `4.1.7.59` 等版本），通常会立刻遇到下面两个最烦人的问题——本工具就是专门解决这两件事的：
 
-1. **解除微信旧版本登录限制**：降级后点击登录，微信弹窗提示 **“当前版本过低，请更新到最新版重试”** 导致无法登录。本工具通过运行时自动修改内存版本号跳过限制，并直接改好你的**桌面、任务栏、开始菜单微信图标**，以后直接双击就能正常登录，不用每次手动拖拽唤起，且**改完立刻退出、平时 0 内存占用**。
+1. **解除微信旧版本登录限制**：降级后点击登录，微信弹窗提示 **“当前版本过低，请更新到最新版重试”** 导致无法登录。本工具在运行时自动修改内存版本号跳过限制，并直接改好你的**桌面、任务栏、开始菜单微信图标**，以后直接双击就能正常登录，不用每次手动拖拽唤起，且**改完立刻退出、平时 0 内存占用**。
 2. **禁止微信电脑版自动更新与烦人弹窗**：在微信设置里关了自动更新，依然反复弹出更新提示，甚至过几周就悄悄自动升回最新版。本工具会精准封堵微信 4.x 全部 5 个更新/弹窗目录（包括新版新增的 `UpdateNotify` 弹窗包和 `WeixinUpdateNew` 更新器）并配合防火墙拦截，**不影响 OCR 识图、小程序、视频播放等正常功能，也支持随时一键还原**。
 
 > [!TIP]
-> **两个功能完全独立、可分开使用**：如果你只需要“禁止微信自动更新与弹窗”，甚至**不需要安装 Python**；下载解压后直接双击 **`Weixin-4.x.x-Toolkit.bat`**，按菜单数字键即可全自动完成。
+> **v2.0 起完全免装 Python，两个功能均可直接开箱即用**：下载解压后直接双击 **`Weixin-4.x.x-Toolkit.bat`**，按菜单数字键即可全自动完成，无需安装任何第三方运行环境。
 
 ---
 
@@ -70,14 +70,15 @@
 
 ## 为什么选这个工具
 
-| 对比维度 | 网上闭源 `.exe` 拖拽工具 | 传统单目录禁更新脚本 | **Weixin-4.x.x-Toolkit** |
+| 对比维度 | 网上闭源 `.exe` 拖拽工具 | 静态硬改硬盘 `Weixin.dll` | **Weixin-4.x.x-Toolkit v2.0** |
 | :--- | :---: | :---: | :---: |
-| **源码是否透明安全** | 闭源黑箱（难辨是否含木马） | 半公开或写死个人路径 | **100% 纯文本开源可查，零联网** |
-| **日常打开方不方便** | 每次手动把微信拖进工具里唤起 | 需手动找隐藏目录改权限 | **双击 `.bat` 菜单一键配好桌面/任务栏/开始菜单图标** |
+| **源码是否透明安全** | 闭源黑箱（难辨是否含木马） | 闭源补丁居多 | **全部源码开源可查，发行包不含预编译 `.exe`，零联网** |
+| **是否需要装 Python 等环境** | 不需要 | 不需要 | **v2.0 起无需装 Python，系统自带组件 1 秒本机编译** |
+| **是否破坏微信官方签名** | 视工具而定 | 破坏 `Weixin.dll` 数字签名 | **绝不改动硬盘上的微信原文件，签名 100% 完好** |
 | **平时占不占内存** | 部分需常驻后台或注入 DLL | 不占 | **平时 0 MB 内存、0% CPU（拉起改完立刻退出）** |
-| **能不能防住新弹窗（`UpdateNotify` / `WeixinUpdateNew`）** | 不支持 | 普遍漏掉新目录，过几周又弹窗 | **完整覆盖全部 5 个更新/弹窗目录 + 防火墙拦截** |
-| **会不会搞坏微信正常功能** | — | 粗暴锁整个目录易搞坏 OCR/小程序 | **只锁更新组件，放行正常插件，不影响卸载** |
-| **想反悔能不能还原** | 不支持 | 难还原原文件与原权限 | **修改前自动备份原始权限与原文件，随时一键恢复** |
+| **日常打开方不方便** | 每次手动拖拽唤起 | 直接点图标 | **双击 `.bat` 一键配好桌面/任务栏/开始菜单图标并自动合并任务栏** |
+| **能不能防住新弹窗（`UpdateNotify`）** | 不支持 | 不支持 | **覆盖全部 5 个更新/弹窗目录 + 防火墙拦截，不影响正常功能** |
+| **想反悔能不能还原** | 不支持 | 需覆盖原文件 | **修改前自动备份原始权限与原文件，随时一键恢复** |
 
 ---
 
@@ -86,18 +87,16 @@
 ### 环境要求
 - **系统**：Windows 10 / 11（64 位）
 - **微信**：Windows 电脑版微信 **4.x**（`Weixin.exe` / `Weixin.dll` 架构；不支持 3.9.x）
-- **运行环境**：
-  - 仅使用 **屏蔽微信自动更新与弹窗**：**不需要安装任何额外软件**，Windows 自带 PowerShell 即可运行。
-  - 使用 **解除微信旧版本登录限制**：需安装 **64 位 Python 3.10+**（安装时勾选 `Add Python to PATH`，**不需要 `pip install` 任何第三方库**）。
+- **运行环境**：**无需安装 Python 或任何第三方运行库**（全部功能仅依赖 Windows 10/11 系统自带的 PowerShell 与 64 位 `.NET Framework 4` 组件）。
 
 ### 三步搞定
-1. 前往右侧 **[Releases 页面](https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/releases/latest)**，下载最新发行压缩包（如 `Weixin-4.x.x-Toolkit-v1.0.0.zip`），解压到一个**固定文件夹**（例如 `D:\Tools\Weixin-4.x.x-Toolkit`，以后微信图标会调用里面的脚本，**请勿移动或删除这个文件夹**）。
+1. 前往右侧 **[Releases 页面](https://github.com/Adrian-Xie/Weixin-4.x.x-Toolkit/releases/latest)**，下载最新发行压缩包（如 `Weixin-4.x.x-Toolkit-v2.0.0.zip`），解压到一个**固定文件夹**（例如 `D:\Tools\Weixin-4.x.x-Toolkit`，以后微信图标会调用里面的原生启动器，**请勿移动或删除这个文件夹**）。
 2. 双击根目录下的 **`Weixin-4.x.x-Toolkit.bat`**，会弹出中文数字菜单：
    ```text
-   [1] 解除微信旧版本登录限制（自动改好桌面/任务栏/开始菜单图标并立即启动）
+   [1] 解除微信旧版本登录限制（免装 Python，改好图标并立即启动）
    [2] 屏蔽微信自动更新与弹窗（自动备份原始权限与文件，不影响正常功能）
    [3] 懒人全套：先屏蔽更新弹窗，再解除低版本登录限制（推荐）
-   [4] 查看当前微信版本、图标指向与屏蔽更新状态（只读，不改动电脑）
+   [4] 查看当前微信版本、图标指向与屏蔽更新状态（严格只读，不改动电脑）
    --------------------------------------------------------
    [5] 一键恢复微信更新功能（按备份还原原权限、原文件并删除防火墙规则）
    [6] 一键还原桌面 / 任务栏 / 开始菜单回微信官方原版图标
@@ -111,6 +110,7 @@
 
 > [!NOTE]
 > - 涉及修改系统快捷方式、目录权限与防火墙规则时，会弹出 **Windows 管理员（UAC）确认框**，点击“是”即可。
+> - 如果你之前用过 **v1.0.x 旧版**：推荐直接把 `v2.0.0` 压缩包**解压覆盖到原目录**（保留原 `backups` 备份目录）再运行菜单 **`[1]`**；若要更换新目录，请先在旧目录按 **`[6]`**（以及用过的 **`[5]`**）还原后再在新目录运行。
 > - 建议同时在微信 **设置 → 通用设置** 中关闭自带的“自动更新”。
 
 ---
@@ -121,11 +121,12 @@
 <summary><b>点击展开：底层实现原理（为什么不占内存、不破坏微信原文件？）</b></summary>
 <br />
 
-1. **解除旧版本登录限制（`scripts/weixin_launcher.py`）**：
+1. **原生 64 位启动器（`scripts/WeixinLauncher.cs` + `scripts/build_launcher.ps1`）**：
+   - 首次运行菜单 `[1]` / `[3]` 时，由 Windows 系统自带的 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` 在 1 秒内把 `scripts/WeixinLauncher.cs` 本机编译并自测为 `runtime/WeixinLauncher.exe`；
    - 自动读取注册表 `HKCU\Software\Tencent\Weixin\Version` 并与当前安装的 `Weixin.dll` 文件版本号交叉校验；
-   - 解析 64 位 PE 文件的 `.text` 代码段，精准找到版本号立即数位置并缓存偏移到 `runtime/rva_cache.json`（首次约 150ms，后续仅需几毫秒）；
-   - 双击微信图标时拉起原版 `Weixin.exe` → 待 `Weixin.dll` 载入内存后短暂挂起进程 → 校验全部完整指令上下文 → 分页改写内存中的版本号（默认伪装为 `4.2.1.9` = `0xF2542109`）并回读核验 → 刷新指令缓存 → 恢复微信运行后**启动器立刻彻底退出**；
-   - 写入、回读或刷新缓存任一步失败均自动逆序回滚，**绝不改动硬盘上的微信官方程序**，也不往微信里注入任何常驻 DLL。
+   - 解析 64 位 PE 文件的 `.text` 代码段，精准找到版本号立即数位置并缓存偏移到 `runtime/rva_cache_native.txt`；
+   - 双击微信图标时透传原版 `--scene=` 参数拉起 `Weixin.exe` → 若已有微信主进程则直接核验并激活原窗口（避免重复拉起）→ 冷启动时等待 `Weixin.dll` 载入与 `WaitForInputIdle` 后短暂挂起进程 → 校验完整指令上下文 → 分页改写内存中的版本号（默认伪装为 `4.2.1.9` = `0xF2542109`）并回读核验 → 刷新指令缓存 → 恢复微信运行后**启动器立刻彻底退出**；
+   - 配备跨进程防连点互斥锁，且写入、回读、刷新缓存或恢复页保护任一步失败均自动逆序回滚，**绝不改动硬盘上的微信官方程序**，也不往微信进程注入任何常驻 DLL。
 2. **精准禁止自动更新与弹窗（`scripts/toggle_update.ps1`）**：
    - 操作前在**不改动源权限**的前提下，只读备份各目标原始 DACL 与原文件至 `backups/update_backup/`；
    - 清空并锁定 `%APPDATA%\Tencent\xwechat` 下全部 5 个更新/弹窗目录：`update`、`XPlugin\Plugins\UpdateNotify`、`WeixinUpdate`、`WeixinUpdateNew`、`CourgettePatch`；
@@ -138,13 +139,13 @@
 <summary><b>点击展开：以后官方再次提高最低版本要求，如何 1 行修改伪装版本号？</b></summary>
 <br />
 
-打开 [`scripts/weixin_launcher.py`](scripts/weixin_launcher.py)，找到顶部第 39 行：
+打开 [`scripts/WeixinLauncher.cs`](scripts/WeixinLauncher.cs)，找到 `DefaultTargetVersionHex` 这一行：
 
-```python
-DEFAULT_TARGET_VERSION_HEX = 0xF2542109  # 对应 4.2.1.9
+```csharp
+public const uint DefaultTargetVersionHex = 0xF2542109;
 ```
 
-把 `0xF2542109` 改成届时官方允许登录的新版微信 4.x 十六进制版本号并保存即可，桌面 / 任务栏 / 开始菜单图标会自动同步生效。
+把 `0xF2542109` 改成届时官方允许登录的新版微信 4.x 十六进制版本号并保存，然后双击 `Weixin-4.x.x-Toolkit.bat` 重新执行一次菜单 **`[1]`**（工具检测到源码变化后会自动重新编译生效）。
 
 在任意装有最新版官方微信 4.x 的电脑上，打开 PowerShell 运行下面一行即可直接查到精确十六进制版本号：
 
@@ -155,11 +156,11 @@ DEFAULT_TARGET_VERSION_HEX = 0xF2542109  # 对应 4.2.1.9
 </details>
 
 <details>
-<summary><b>点击展开：关于杀毒软件误报 & 为什么不直接提供 .exe？</b></summary>
+<summary><b>点击展开：关于杀毒软件误报 & 为什么发行包不直接附带编译好的 .exe？</b></summary>
 <br />
 
-- 涉及跨进程读写内存的程序一旦打包成未签名 `.exe`，极易被 Windows Defender / 360 / 火绒拦截；同时网上大量假冒“微信低版本登录工具 / 微信防撤回”的闭源 `.exe` 曾被曝夹带“银狐”远控木马。
-- 本项目刻意采用**纯文本 Python + PowerShell 源码**交付，每行代码公开可读，你可以亲自确认**零联网、零暗门、零后台常驻**。如杀软误报，将解压文件夹加入白名单即可。
+- 涉及跨进程读写内存的程序一旦由第三方预先编译成未签名 `.exe` 分发，极易被 Windows Defender / 360 / 火绒拦截；同时网上大量假冒“微信低版本登录工具 / 微信防撤回”的闭源 `.exe` 曾被曝夹带“银狐”远控木马。
+- 本项目仓库与 Release 发行包均**只包含可审查的源码和文档，不含任何预编译 `.exe`**。你可以直接打开 `scripts/WeixinLauncher.cs` 核对每一行代码，确认**零联网、零暗门、零后台常驻**，再由你自己的电脑用 Windows 自带编译器本机生成。如杀软仍提示拦截，将解压目录加入白名单即可。
 
 </details>
 
@@ -172,27 +173,23 @@ Weixin-4.x.x-Toolkit/
 ├── Weixin-4.x.x-Toolkit.bat       # 主入口：双击打开中文操作菜单
 ├── scripts/
 │   ├── menu.ps1                   # 交互菜单与 UAC 提权调度（自动透传当前登录用户路径）
-│   ├── weixin_launcher.py         # 解除 4.x 旧版本登录限制启动器（64 位 Python 零依赖）
+│   ├── WeixinLauncher.cs          # 原生 64 位启动器源码（C#，Windows 自带 csc.exe 编译，内置自测）
+│   ├── build_launcher.ps1         # 本机编译脚本（跨进程构建锁 + 自测验收 + 原子替换 + SHA256 标记）
 │   ├── toggle_update.ps1          # 精准禁止更新弹窗与一键恢复脚本
 │   └── manage_shortcuts.ps1       # 桌面/任务栏/开始菜单微信图标自动替换与还原
-├── tests/
-│   └── test_weixin_launcher.py    # 10 项单元测试（PE 解析、跨页保护、上下文校验、失败回滚）
 ├── docs/                          # 实测效果图
 ├── LICENSE                        # MIT License
 └── .gitignore                     # 自动忽略 runtime/、backups/ 等本地运行产物
 ```
 
-运行 10 项单元测试（纯本地模拟内存页测试，不触碰运行中的微信）：
+本机编译并运行内置完整自测（纯本地模拟 RX/RO 内存页测试，不触碰运行中的微信）：
 
 ```powershell
-python -m unittest discover -s tests -v
-```
+# 编译并自动跑通内置 --self-test（生成 runtime\WeixinLauncher.exe）
+powershell -ExecutionPolicy Bypass -File scripts\build_launcher.ps1 -Force
 
-常用只读排查命令：
-
-```powershell
-# 只读扫描本机 Weixin.dll 版本号位置（不改内存）
-python scripts\weixin_launcher.py --scan
+# 手动运行只读扫描本机 Weixin.dll 版本号位置（不改内存）
+runtime\WeixinLauncher.exe --scan
 
 # 只读查看当前屏蔽更新状态
 powershell -ExecutionPolicy Bypass -File scripts\toggle_update.ps1 -Mode Status
@@ -205,7 +202,9 @@ powershell -ExecutionPolicy Bypass -File scripts\toggle_update.ps1 -Mode Status
 ## 常见问题 FAQ
 
 - **Q：启用了合并任务栏，为什么之前点任务栏微信会多出一个新图标/新窗口，或者登录一次后任务栏图标失效了？**
-  - A：本工具已在 Windows 10/11 64 位微信 4.x 场景下针对性修复了这两个坑点：① 给桌面/任务栏/开始菜单快捷方式统一写入与原版 `Weixin.exe` 匹配的 `AppUserModelID`（若原版带显式 AppID 则优先沿用，否则按安装路径推算）并尝试刷新任务栏固定缓存，使固定图标与运行窗口合并；② 给任务栏 `微信.lnk` 加只读保护，防止微信登录时自动把启动参数覆写为 `--scene=taskbarpins` 冲掉兼容启动器。如果你从旧版工具升级，重新执行一次菜单 `[1]` 即可自动修复；若个别系统或第三方任务栏工具未即时刷新，重启资源管理器即可。**注意不要**对着正在运行的微信窗口右键“固定到任务栏”，否则 Windows 会重新固定指向原版 `Weixin.exe` 的快捷方式（导致冷启动报版本过低）。
+  - A：本工具已在 Windows 10/11 64 位微信 4.x 场景下针对性修复了这两个坑点：① 给桌面/任务栏/开始菜单快捷方式统一写入与原版 `Weixin.exe` 匹配的 `AppUserModelID`（若原版带显式 AppID 则优先沿用，否则按安装路径推算）并尝试刷新任务栏固定缓存，使固定图标与运行窗口合并；② 给任务栏 `微信.lnk` 加只读保护，防止微信登录时覆写启动参数。**注意不要**对着正在运行的微信窗口右键“固定到任务栏”，否则 Windows 会重新固定指向原版 `Weixin.exe` 的快捷方式（导致冷启动报版本过低）。
+- **Q：多账户共用一台电脑时，解压目录放哪里比较好？**
+  - A：微信官方安装器默认把桌面和开始菜单快捷方式放在公共目录，建议把工具解压到所有本机账户可读的固定目录（如 `D:\Tools\Weixin-4.x.x-Toolkit`），避免放到仅限单个 Windows 账户私有的目录里。
 - **Q：支持微信 3.9.x 吗？**
   - A：不支持。3.9.x 使用 `WeChat.exe` / `WeChatWin.dll` 与完全不同的版本编码，本工具专为 **电脑版微信 4.x（`Weixin.exe`）** 设计。
 - **Q：屏蔽更新后，以后想主动升级或卸载微信怎么办？**
