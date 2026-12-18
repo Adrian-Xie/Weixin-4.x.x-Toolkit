@@ -557,7 +557,7 @@ function Ensure-BackupBaseline {
     $existingItems = New-Object System.Collections.Generic.List[object]
     $knownPaths = @{}
     $createdAt = (Get-Date).ToString('o')
-    $savedAppId = $TargetAppId
+    $savedAppId = ''
     $isNewManifest = $true
 
     if (Test-Path -LiteralPath $manifestFile) {
